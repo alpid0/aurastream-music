@@ -1,0 +1,15 @@
+﻿{
+  "name": "AuraStream Music",
+  "short_name": "AuraStream",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/727/727245.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

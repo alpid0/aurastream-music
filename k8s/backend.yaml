@@ -1,0 +1,40 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: music-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: ghcr.io/alpid0/aurastream-backend:latest
+          ports:
+            - containerPort: 4000
+          env:
+            - name: REDIS_URL
+              value: "redis://redis:6379"
+            - name: YOUTUBE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: music-secrets
+                  key: YOUTUBE_API_KEY
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: music-app
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 4000
+      targetPort: 4000

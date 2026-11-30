@@ -1,0 +1,201 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuraStream — Free Music Streaming</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#10b981" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex flex-col pb-28">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-20 bg-zinc-950/90 backdrop-blur border-b border-zinc-800 px-4 py-3 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-2 font-bold text-xl text-emerald-400">
+      <span>🎵</span><span>AuraStream</span>
+    </div>
+    <form id="searchForm" class="flex-1 max-w-xl flex gap-2">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Search Arijit Singh, Diljit Dosanjh, The Weeknd..."
+        class="w-full bg-zinc-900 border border-zinc-700 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-emerald-500"
+      />
+      <button type="submit" class="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold px-5 py-2 rounded-full text-sm">
+        Search
+      </button>
+    </form>
+  </header>
+
+  <!-- Quick Genre Pills -->
+  <div class="max-w-6xl w-full mx-auto px-4 pt-5 flex flex-wrap gap-2">
+    <button onclick="quickSearch('Arijit Singh')" class="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs">Bollywood Hits</button>
+    <button onclick="quickSearch('Diljit Dosanjh')" class="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs">Punjabi Fire</button>
+    <button onclick="quickSearch('Lo-Fi Chill')" class="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs">Lo-Fi Chill</button>
+    <button onclick="quickSearch('Top Global')" class="px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs">Global Trending</button>
+  </div>
+
+  <!-- Results Grid -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+    <h2 id="sectionTitle" class="text-lg font-semibold mb-4 text-zinc-200">Trending Tracks</h2>
+    <div id="tracksGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+  </main>
+
+  <!-- Hidden YouTube Player Container (for YouTube-sourced tracks) -->
+  <div id="ytContainer" class="fixed bottom-24 right-4 w-64 h-36 rounded-xl overflow-hidden shadow-2xl border border-zinc-800 hidden z-30 bg-black">
+    <div id="ytPlayer"></div>
+  </div>
+
+  <!-- Bottom Persistent Player Bar -->
+  <footer class="fixed bottom-0 inset-x-0 bg-zinc-900/95 backdrop-blur border-t border-zinc-800 px-4 py-3 z-30">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <img id="nowCover" src="https://cdn-icons-png.flaticon.com/512/727/727245.png" class="w-12 h-12 rounded-lg object-cover bg-zinc-800" />
+        <div class="min-w-0">
+          <p id="nowTitle" class="font-medium text-sm truncate">Select a song to play</p>
+          <p id="nowArtist" class="text-xs text-zinc-400 truncate">Ready</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="playPauseBtn" onclick="togglePlay()" class="w-10 h-10 rounded-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold flex items-center justify-center">
+          ▶
+        </button>
+      </div>
+
+      <div class="hidden sm:flex items-center gap-2 flex-1 justify-end">
+        <span id="timeLabel" class="text-xs text-zinc-400">0:00</span>
+        <input id="seekBar" type="range" min="0" max="100" value="0" class="w-36 accent-emerald-500" />
+      </div>
+    </div>
+  </footer>
+
+  <audio id="audioPlayer" crossorigin="anonymous"></audio>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    // Automatically points to localhost:4000 during local testing, and /api in Kubernetes
+    const API_BASE = window.location.port === '3000' || window.location.protocol === 'file:'
+      ? 'http://localhost:4000/api'
+      : '/api';
+
+    const audio = document.getElementById('audioPlayer');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const seekBar = document.getElementById('seekBar');
+    let ytPlayer = null;
+    let activeMode = 'audio'; // 'audio' or 'youtube'
+    let isPlaying = false;
+
+    function onYouTubeIframeAPIReady() {
+      ytPlayer = new YT.Player('ytPlayer', {
+        height: '100%',
+        width: '100%',
+        playerVars: { autoplay: 1, controls: 1 },
+        events: {
+          onStateChange: (e) => {
+            isPlaying = e.data === YT.PlayerState.PLAYING;
+            playPauseBtn.textContent = isPlaying ? '❚❚' : '▶';
+          }
+        }
+      });
+    }
+
+    async function searchSongs(query) {
+      document.getElementById('sectionTitle').textContent = `Searching "${query}"...`;
+      const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      document.getElementById('sectionTitle').textContent = `Results for "${query}"`;
+      renderTracks(data.tracks || []);
+    }
+
+    function renderTracks(tracks) {
+      const grid = document.getElementById('tracksGrid');
+      grid.innerHTML = '';
+      if (!tracks.length) {
+        grid.innerHTML = '<p class="text-zinc-400 col-span-full">No tracks found. Try another search.</p>';
+        return;
+      }
+      tracks.forEach((t) => {
+        const card = document.createElement('div');
+        card.className = 'bg-zinc-900/80 hover:bg-zinc-800/90 border border-zinc-800 rounded-xl p-3 cursor-pointer transition group';
+        card.innerHTML = `
+          <div class="relative aspect-square mb-3 overflow-hidden rounded-lg bg-zinc-800">
+            <img src="${t.cover || 'https://cdn-icons-png.flaticon.com/512/727/727245.png'}" class="w-full h-full object-cover group-hover:scale-105 transition" />
+            <span class="absolute top-2 right-2 text-[10px] uppercase px-2 py-0.5 rounded bg-black/70 text-emerald-400">${t.source}</span>
+          </div>
+          <p class="font-medium text-sm truncate">${t.title}</p>
+          <p class="text-xs text-zinc-400 truncate mt-0.5">${t.artist}</p>
+        `;
+        card.onclick = () => playTrack(t);
+        grid.appendChild(card);
+      });
+    }
+
+    function playTrack(track) {
+      document.getElementById('nowTitle').textContent = track.title;
+      document.getElementById('nowArtist').textContent = track.artist;
+      document.getElementById('nowCover').src = track.cover || 'https://cdn-icons-png.flaticon.com/512/727/727245.png';
+
+      if (track.source === 'youtube' && ytPlayer && ytPlayer.loadVideoById) {
+        audio.pause();
+        activeMode = 'youtube';
+        document.getElementById('ytContainer').classList.remove('hidden');
+        ytPlayer.loadVideoById(track.videoId);
+        isPlaying = true;
+        playPauseBtn.textContent = '❚❚';
+      } else {
+        if (ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo();
+        document.getElementById('ytContainer').classList.add('hidden');
+        activeMode = 'audio';
+        audio.src = track.streamUrl;
+        audio.play().then(() => {
+          isPlaying = true;
+          playPauseBtn.textContent = '❚❚';
+        }).catch(console.error);
+      }
+    }
+
+    function togglePlay() {
+      if (activeMode === 'youtube' && ytPlayer) {
+        isPlaying ? ytPlayer.pauseVideo() : ytPlayer.playVideo();
+      } else if (audio.src) {
+        if (audio.paused) {
+          audio.play();
+          playPauseBtn.textContent = '❚❚';
+        } else {
+          audio.pause();
+          playPauseBtn.textContent = '▶';
+        }
+      }
+    }
+
+    audio.ontimeupdate = () => {
+      if (!audio.duration) return;
+      seekBar.value = (audio.currentTime / audio.duration) * 100;
+      const mins = Math.floor(audio.currentTime / 60);
+      const secs = String(Math.floor(audio.currentTime % 60)).padStart(2, '0');
+      document.getElementById('timeLabel').textContent = `${mins}:${secs}`;
+    };
+
+    seekBar.oninput = () => {
+      if (activeMode === 'audio' && audio.duration) {
+        audio.currentTime = (seekBar.value / 100) * audio.duration;
+      }
+    };
+
+    document.getElementById('searchForm').onsubmit = (e) => {
+      e.preventDefault();
+      const q = document.getElementById('searchInput').value.trim();
+      if (q) searchSongs(q);
+    };
+
+    function quickSearch(q) {
+      document.getElementById('searchInput').value = q;
+      searchSongs(q);
+    }
+
+    // Load initial tracks on startup
+    searchSongs('Arijit Singh');
+  </script>
+</body>
+</html>
