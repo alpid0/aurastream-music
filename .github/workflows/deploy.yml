@@ -10,12 +10,11 @@ env:
   FRONTEND_IMAGE: ghcr.io/alpid0/aurastream-frontend
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -41,17 +40,20 @@ jobs:
           push: true
           tags: ${{ env.FRONTEND_IMAGE }}:latest,${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
 
-      - name: Configure kubectl
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+  deploy:
+    needs: build
+    runs-on: self-hosted
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      - name: Deploy manifests to Kubernetes
+      - name: Deploy manifests to local Kubernetes
+        shell: powershell
         run: |
           kubectl apply -f k8s/namespace.yaml
-          kubectl create secret generic music-secrets \
-            --namespace=music-app \
-            --from-literal=YOUTUBE_API_KEY="${{ secrets.YOUTUBE_API_KEY }}" \
+          kubectl create secret generic music-secrets `
+            --namespace=music-app `
+            --from-literal=YOUTUBE_API_KEY="${{ secrets.YOUTUBE_API_KEY }}" `
             --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f k8s/
           kubectl rollout restart deployment/backend deployment/frontend -n music-app
